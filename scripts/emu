@@ -11,10 +11,11 @@
 #   ADB_SERVER_SOCKET  ADB 隧道地址（默认：tcp:127.0.0.1:15037）
 #
 # 用法：
-#   emu start [内存MB] [核数]   无头启动模拟器（默认 8192 / 6）
+#   emu gui   [内存MB] [核数]   有头启动原生模拟器（带侧边栏、GPU 直出不卡，人工可视化首选）
+#   emu start [内存MB] [核数]   无头启动模拟器（默认 8192 / 6，仅限纯后台自动化）
 #   emu stop                    优雅关机并释放资源
 #   emu status                  设备与进程状态
-#   emu see                     在 Windows 桌面会话打开 scrcpy 实时画面
+#   emu see                     在 Windows 桌面会话打开 scrcpy 实时画面（较卡，优先用 emu gui）
 #   emu hide                    关闭 scrcpy 画面窗口（模拟器继续跑）
 #   emu shot [文件]             截一张图到本地
 #   emu install <apk>           安装 APK
@@ -89,8 +90,37 @@ cmd_start() {
   fi
 }
 
+GUI_BAT_WIN="${EMU_GUI_BAT_WIN:-C:\\tools\\gui-emulator.bat}"
+GUI_TASK_NAME="${EMU_GUI_TASK_NAME:-kit_emu_gui}"
+
+cmd_gui() {
+  local mem="${1:-8192}" cores="${2:-6}"
+  local has_headless has_gui
+  has_headless=$(win_ps 'if (Get-Process -Name qemu-system-x86_64-headless -ErrorAction SilentlyContinue) { "1" } else { "0" }' | tr -d '[:space:]')
+  has_gui=$(win_ps 'if (Get-Process -Name qemu-system-x86_64 -ErrorAction SilentlyContinue) { "1" } else { "0" }' | tr -d '[:space:]')
+  if [ "$has_gui" = "1" ] && device_online; then
+    echo "原生有头模拟器已在运行（$SERIAL，桌面会话）"
+    return 0
+  fi
+  if [ "$has_headless" = "1" ]; then
+    echo "检测到无头模拟器运行中，先关闭再切换为原生有头模式..."
+    cmd_stop
+  fi
+  echo "在 Windows 桌面会话启动原生有头 $AVD（内存 ${mem}MB / ${cores} 核 / -gpu host）..."
+  win_ps "Set-Content -Path '$GUI_BAT_WIN' -Value @('@echo off','cd /d \"$EMU_DIR_WIN\"','\"$EMU_DIR_WIN\\emulator.exe\" -avd $AVD -memory $mem -cores $cores -gpu host -no-snapshot-load -no-boot-anim') -Encoding ASCII; schtasks /create /tn '$GUI_TASK_NAME' /tr '$GUI_BAT_WIN' /sc once /st 23:59 /it /f | Out-Null; schtasks /run /tn '$GUI_TASK_NAME' | Out-Null; Start-Sleep -Seconds 3; 'started'"
+  echo "等待系统启动完成..."
+  if wait_boot 40; then
+    echo "✅ 原生有头模拟器启动完成（带侧边控制栏，GPU 直出）"
+  else
+    echo "⚠️ 超时未完成启动，请检查: emu status" >&2
+    return 1
+  fi
+}
+
 cmd_stop() {
-  if ! device_online; then
+  local has_proc
+  has_proc=$(win_ps 'if (Get-Process -Name emulator,qemu-system-x86_64,qemu-system-x86_64-headless,scrcpy -ErrorAction SilentlyContinue) { "1" } else { "0" }' | tr -d '[:space:]')
+  if ! device_online && [ "$has_proc" != "1" ]; then
     echo "模拟器未运行"
     return 0
   fi
@@ -99,11 +129,11 @@ cmd_stop() {
   echo "模拟器优雅关机..."
   "$ADB" -s "$SERIAL" shell reboot -p >/dev/null 2>&1 || true
   for _ in $(seq 1 12); do
-    device_online || { echo "✅ 已退出"; return 0; }
+    device_online || break
     sleep 5
   done
-  echo "强制结束进程..."
-  win_ps 'Get-Process -Name qemu-system-x86_64,emulator -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; "killed"'
+  echo "确保进程完全退出..."
+  win_ps 'Get-Process -Name qemu-system-x86_64,qemu-system-x86_64-headless,emulator -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; "killed"'
   echo "✅ 已退出"
 }
 
@@ -116,7 +146,7 @@ cmd_status() {
   fi
   if [ -n "$WIN_HOST" ]; then
     echo "=== 远端 Windows 进程 ==="
-    win_ps 'Get-Process -Name emulator,qemu-system-x86_64,scrcpy -ErrorAction SilentlyContinue | Select-Object Name,Id,@{n="MemGB";e={[math]::Round($_.WorkingSet/1GB,2)}},SessionId | Format-Table -AutoSize | Out-String'
+    win_ps 'Get-Process -Name emulator,qemu-system-x86_64,qemu-system-x86_64-headless,scrcpy -ErrorAction SilentlyContinue | Select-Object Name,Id,@{n="MemGB";e={[math]::Round($_.WorkingSet/1GB,2)}},SessionId | Format-Table -AutoSize | Out-String'
   fi
 }
 
@@ -167,6 +197,7 @@ cmd_shell() {
 
 case "${1:-}" in
   start)   shift; cmd_start "$@" ;;
+  gui)     shift; cmd_gui "$@" ;;
   stop)    cmd_stop ;;
   status)  cmd_status ;;
   see)     cmd_see ;;

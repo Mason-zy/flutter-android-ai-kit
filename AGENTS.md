@@ -37,7 +37,7 @@
 | **T0 免设备**：纯业务逻辑、数据模型、脚本、文档 | `flutter analyze` + 定向 `flutter test` | 不要无意义启动模拟器或 `flutter build apk` |
 | **T1 UI/交互**：改页面、布局、导航、表单 | `flutter run` + Hot Reload (`r`/`R`) + **Marionette MCP** | 不要每次改 Dart 都重打完整 APK |
 | **T2 真机/发版**：物理硬件、Release 签名、黑盒回归 | 真机调试 / **Maestro**（开无障碍 + 冷启动） / `flutter build apk` | 不满足条件时不硬跑；未实测的模拟器能力不预设结论 |
-| **启停远程模拟器 / 截屏看画面** | `scripts/emu`（`start`/`see`/`shot`/`stop`） | 不要手拼复杂跨机隧道命令 |
+| **启停远程模拟器 / 人工可视化** | `scripts/emu gui`（人工看画面首选，带侧边栏不卡）；`emu start`（纯自动化无头）；`emu stop` | 需人工看画面时**勿用** `emu start` + `emu see`（`scrcpy` 软编码卡顿），也不要手拼隧道命令 |
 
 ## 全局硬约束
 

@@ -63,12 +63,12 @@ git status --short
 flutter pub get
 ```
 
-如无真机且需验证纯 UI 流程，可用项目内置脚本管理模拟器：
+如无真机且需验证纯 UI 流程，可用项目内置脚本管理模拟器；**凡需人工可视化/手动操作，必须用 `emu gui` 启动带侧边栏的原生有头版（不卡）**，避免用 `emu start + see`（`scrcpy` 软编码较卡）：
 
 ```bash
-scripts/emu start      # 启动无头模拟器
+scripts/emu gui        # 人工可视化首选：原生有头窗口（GPU 直出，带侧边栏）
+scripts/emu start      # 纯后台自动化用：无头启动模拟器
 scripts/emu status     # 查看设备与进程状态
-scripts/emu see        # 拉起 scrcpy 实时画面
 scripts/emu stop       # 结束使用后释放宿主内存
 ```
 
