@@ -79,8 +79,10 @@ cmd_start() {
     echo "模拟器已在运行（$SERIAL）"
     return 0
   fi
+  local snap_flag=""
+  [ "${EMU_COLD_BOOT:-0}" = "1" ] && snap_flag="-no-snapshot-load"
   echo "无头启动 $AVD（内存 ${mem}MB / ${cores} 核）..."
-  win_ps "\$cl = '$EMU_DIR_WIN\\emulator.exe -avd $AVD -memory $mem -cores $cores -gpu host -no-window -no-snapshot-load -no-boot-anim'; \$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=\$cl; CurrentDirectory='$EMU_DIR_WIN'}; 'ReturnValue={0} PID={1}' -f \$r.ReturnValue,\$r.ProcessId"
+  win_ps "\$cl = '$EMU_DIR_WIN\\emulator.exe -avd $AVD -memory $mem -cores $cores -gpu host -no-window $snap_flag -no-boot-anim'; \$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=\$cl; CurrentDirectory='$EMU_DIR_WIN'}; 'ReturnValue={0} PID={1}' -f \$r.ReturnValue,\$r.ProcessId"
   echo "等待系统启动完成..."
   if wait_boot 40; then
     echo "✅ 启动完成"
@@ -106,8 +108,10 @@ cmd_gui() {
     echo "检测到无头模拟器运行中，先关闭再切换为原生有头模式..."
     cmd_stop
   fi
+  local snap_flag=""
+  [ "${EMU_COLD_BOOT:-0}" = "1" ] && snap_flag="-no-snapshot-load"
   echo "在 Windows 桌面会话启动原生有头 $AVD（内存 ${mem}MB / ${cores} 核 / -gpu host）..."
-  win_ps "Set-Content -Path '$GUI_BAT_WIN' -Value @('@echo off','cd /d \"$EMU_DIR_WIN\"','\"$EMU_DIR_WIN\\emulator.exe\" -avd $AVD -memory $mem -cores $cores -gpu host -no-snapshot-load -no-boot-anim') -Encoding ASCII; schtasks /create /tn '$GUI_TASK_NAME' /tr '$GUI_BAT_WIN' /sc once /st 23:59 /it /f | Out-Null; schtasks /run /tn '$GUI_TASK_NAME' | Out-Null; Start-Sleep -Seconds 3; 'started'"
+  win_ps "Set-Content -Path '$GUI_BAT_WIN' -Value @('@echo off','cd /d \"$EMU_DIR_WIN\"','\"$EMU_DIR_WIN\\emulator.exe\" -avd $AVD -memory $mem -cores $cores -gpu host $snap_flag -no-boot-anim') -Encoding ASCII; schtasks /create /tn '$GUI_TASK_NAME' /tr '$GUI_BAT_WIN' /sc once /st 23:59 /it /f | Out-Null; schtasks /run /tn '$GUI_TASK_NAME' | Out-Null; Start-Sleep -Seconds 3; 'started'"
   echo "等待系统启动完成..."
   if wait_boot 40; then
     echo "✅ 原生有头模拟器启动完成（带侧边控制栏，GPU 直出）"
