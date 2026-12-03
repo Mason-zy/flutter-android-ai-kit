@@ -57,7 +57,10 @@ flutter-android-ai-kit/
     ├── emu                          # 远程无头模拟器与 scrcpy 控制器（环境变量配置）
     ├── quay_analyze.sh              # quay 静态检查门禁脚本
     ├── quay_test_suite.sh           # quay 增量优先 + 每日全量测试脚本
-    └── check_generated_files.sh     # 禁止手改生成文件校验脚本（可选门禁）
+    ├── check_generated_files.sh     # 禁止手改生成文件校验脚本（可选门禁）
+    ├── with_device_lock.sh          # Android 设备独占 flock 锁包装器（防多任务抢设备）
+    ├── fast_adb_install.sh          # SHA256 跳过 + 宿主机压缩快传安装脚本
+    └── prepare_flutter_worktree.sh  # Flutter/Android 隔离 worktree 依赖一键补齐脚本
 ```
 
 ---

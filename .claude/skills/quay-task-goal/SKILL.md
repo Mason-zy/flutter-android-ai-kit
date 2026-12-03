@@ -27,7 +27,7 @@ description: 在本 Android/Flutter 项目（搭配 quay 任务驱动与可选 A
 | 分级 | 适用改动范围 | 是否需要设备 | 必写 AC / 验证要求 |
 | --- | --- | --- | --- |
 | **T0：免设备（静态 + 单测）** | 纯 Dart 业务逻辑、数据模型、接口封装、状态机重构、脚本/文档、已有单测覆盖且明确不改 UI 与原生层 | **不需要**（禁止无意义拉起模拟器/真机） | `bash scripts/quay_analyze.sh` 退出码 0 + 定向 `flutter test ... --coverage` 通过且改动模块行覆盖率 ≥ 80%（纯文档/脚本免 Flutter 测试，验语法/链接） |
-| **T1：UI / 交互验证** | 新增或修改页面、布局、导航入口、表单校验、交互反馈 | **需要设备**（在线真机优先；无真机时可用模拟器） | 除 T0 要求外，补齐关键控件 `ValueKey` / `Semantics(identifier:)`；优先用热重载 + Marionette MCP（如项目已接入）或轻量冒烟脚本采集截图与日志；**设备 APK SHA256 一致时跳过重传** |
+| **T1：UI / 交互验证** | 新增或修改页面、布局、导航入口、表单校验、交互反馈 | **需要设备**（在线真机优先；无真机时可用模拟器） | 除 T0 要求外，补齐关键控件 `ValueKey` / `Semantics(identifier:)`；优先用热重载 + Marionette MCP（如已接入）或幂等冒烟脚本（自带种子数据、用 `with_device_lock.sh` 防并发抢设备、用 `fast_adb_install.sh` 复用同 SHA256 或压缩快传） |
 | **T2：真机硬件 / 原生 / 端到端** | 物理外设通信、蓝牙/Wi-Fi 直连、真机相机、Release 签名/渠道包、跨端完整后端联调、或原生 C++/GPU 兼容性实测 | **真机**（或经实测确认可用的目标环境） | 除 T0 要求外，写明真实对象经过机制与实测证据；**涉及物理硬件且当前无真机在线时，要求流转 `needs-human` 阻塞说明，严禁伪造通过**；原生渲染在模拟器能否运行以本轮实测结果为准 |
 
 ---
@@ -44,7 +44,7 @@ description: 在本 Android/Flutter 项目（搭配 quay 任务驱动与可选 A
 ## 第三步：编写 Task（`tasks/*.md`）
 
 按 [task-template.md](references/task-template.md) 起草，确保包含：
-1. **Frontmatter 与前置 Skill 路由**：在 `## Proposal` 开头点名下游 Skill（`flutter-feature-development` / `flutter-agent-ui-qa` / `android-native-build` / `android-apk-release` / `repo-bootstrap`）。
+1. **Frontmatter 与前置 Skill 路由 + Worktree 初始化**：在 `## Proposal` 开头点名下游 Skill（`flutter-feature-development` / `flutter-agent-ui-qa` / `android-native-build` / `android-apk-release` / `repo-bootstrap`），并提示隔离 worktree 先执行 `bash scripts/prepare_flutter_worktree.sh`。
 2. **项目工程红线**：模块导入规范、生成文件保护、日志与安全、关键动作中文注释与日志。
 3. **可机械判定的 `## AC`**：命令行退出码 0 断言，注明只能通过 `task_check` / `task_write` 勾选 `- [x]`。
 4. **诚实的 `## DoD`**：写清真实对象经过机制与改动边界（T0 明确写出“免跑模拟器与真机”）。

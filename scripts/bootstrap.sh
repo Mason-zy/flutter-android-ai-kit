@@ -135,7 +135,7 @@ fi
 
 echo ""
 echo "=== 4. 检查脚本权限与设备连接 ==="
-chmod +x scripts/bootstrap.sh scripts/install-into.sh scripts/emu scripts/quay_analyze.sh scripts/quay_test_suite.sh scripts/check_generated_files.sh 2>/dev/null || true
+chmod +x scripts/bootstrap.sh scripts/install-into.sh scripts/emu scripts/quay_analyze.sh scripts/quay_test_suite.sh scripts/check_generated_files.sh scripts/with_device_lock.sh scripts/fast_adb_install.sh scripts/prepare_flutter_worktree.sh 2>/dev/null || true
 
 if command -v adb >/dev/null 2>&1; then
   if [ -n "${ADB_SERVER_SOCKET:-}" ]; then

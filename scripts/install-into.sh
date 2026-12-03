@@ -69,7 +69,7 @@ for doc in "AI协作规范.md" "工程规范.md" "日常开发工作流.md" "qua
   copy_file "docs/$doc"
 done
 
-for s in "bootstrap.sh" "emu" "quay_analyze.sh" "quay_test_suite.sh" "check_generated_files.sh"; do
+for s in "bootstrap.sh" "emu" "quay_analyze.sh" "quay_test_suite.sh" "check_generated_files.sh" "with_device_lock.sh" "fast_adb_install.sh" "prepare_flutter_worktree.sh"; do
   copy_file "scripts/$s"
   chmod +x "$TARGET_ROOT/scripts/$s"
 done

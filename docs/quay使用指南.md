@@ -53,6 +53,9 @@ ssh -L 17890:127.0.0.1:17890 <linux-host>
 3. **`<!-- dedup-ref -->` 漏加导致卡死在 `todo`**：正文引用其他任务 id 且同段出现 `阻塞` / `前置` / `先完成` / `depends_on` 等字样时，若非真正前置依赖，段落首行必须加 `<!-- dedup-ref -->`。
 4. **缺失 `## ADR-007 暗轴记录`**：不涉及架构依赖指标变化时，需明确写 `该轴仍暗,理由:<说明>`。
 5. **动态证据 24h 自失效**：如果 Goal 含设备冒烟脚本 AC，不要把“证据年龄 ≤ 24h”作为默认失败条件，应校验截图/日志完整性与 commit 祖先关系，将时间限制改为显式可选参数（如 `--max-age`）。
+6. **Worktree 准备与单设备并发防踩踏**：
+   - 在隔离 worktree 内先执行 `bash scripts/prepare_flutter_worktree.sh` 补齐 `pubspec_overrides.yaml`、`pubspec.lock`、`jniLibs`、`conanoutput_android` 与签名文件；
+   - 操作设备前用 `bash scripts/with_device_lock.sh <serial> ...` 加独占锁，并用 `bash scripts/fast_adb_install.sh <serial> <pkg> <apk>` 实现 SHA256 复用与压缩快传。
 
 ---
 
