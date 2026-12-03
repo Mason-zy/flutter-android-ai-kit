@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# emu — 远程/无头 Android 模拟器与 scrcpy 桌面画面控制脚本（通过 SSH 隧道操作 Windows 宿主机）
+#
+# 配置环境变量（按需在 ~/.bashrc 或 .env 中设置）：
+#   EMU_WIN_HOST       Windows SSH 目标（例：user@127.0.0.1），必填（使用远程操作时）
+#   EMU_WIN_PORT       Windows SSH 端口（默认：22223）
+#   EMU_SSH_KEY        SSH 私钥路径（默认：$HOME/.ssh/id_ed25519）
+#   EMU_AVD            AVD 名称（默认：a35）
+#   EMU_DIR_WIN        Windows Android emulator 目录（默认：D:\Android\Sdk\emulator）
+#   EMU_SCRCPY_WIN     Windows scrcpy.exe 路径（默认：C:\tools\scrcpy\scrcpy.exe）
+#   ADB_SERVER_SOCKET  ADB 隧道地址（默认：tcp:127.0.0.1:15037）
+#
+# 用法：
+#   emu start [内存MB] [核数]   无头启动模拟器（默认 8192 / 6）
+#   emu stop                    优雅关机并释放资源
+#   emu status                  设备与进程状态
+#   emu see                     在 Windows 桌面会话打开 scrcpy 实时画面
+#   emu hide                    关闭 scrcpy 画面窗口（模拟器继续跑）
+#   emu shot [文件]             截一张图到本地
+#   emu install <apk>           安装 APK
+#   emu launch <包名>           启动应用
+#   emu log [包名] [行数]       抓应用 logcat 日志
+#   emu shell '<命令>'          在设备上执行 shell
+set -euo pipefail
+
+WIN_HOST="${EMU_WIN_HOST:-}"
+WIN_PORT="${EMU_WIN_PORT:-22223}"
+WIN_KEY="${EMU_SSH_KEY:-$HOME/.ssh/id_ed25519}"
+AVD="${EMU_AVD:-a35}"
+SERIAL="${EMU_SERIAL:-emulator-5554}"
+
+EMU_DIR_WIN="${EMU_DIR_WIN:-D:\\Android\\Sdk\\emulator}"
+SCRCPY_WIN="${EMU_SCRCPY_WIN:-C:\\tools\\scrcpy\\scrcpy.exe}"
+TASK_NAME="${EMU_TASK_NAME:-kit_emu_see}"
+
+export ADB_SERVER_SOCKET="${ADB_SERVER_SOCKET:-tcp:127.0.0.1:15037}"
+ADB="${ADB_BIN:-$(command -v adb || echo "$HOME/Android/Sdk/platform-tools/adb")}"
+
+require_win_ssh() {
+  if [ -z "$WIN_HOST" ]; then
+    echo "错误: 未设置 EMU_WIN_HOST（例如 export EMU_WIN_HOST=user@127.0.0.1）" >&2
+    exit 1
+  fi
+}
+
+win_ps() {
+  require_win_ssh
+  local ps="$1" enc
+  enc=$(printf '%s' "$ps" | iconv -f UTF-8 -t UTF-16LE | base64 -w0)
+  ssh -p "$WIN_PORT" -i "$WIN_KEY" -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=15 \
+    "$WIN_HOST" "powershell -NoProfile -EncodedCommand $enc" 2>&1 \
+    | tr -d '\r' | grep -v -E 'CLIXML|^<Objs' || true
+}
+
+device_online() {
+  "$ADB" devices 2>/dev/null | grep -q "^$SERIAL[[:space:]]\+device$"
+}
+
+require_device() {
+  if ! device_online; then
+    echo "设备 $SERIAL 不在线。请先执行: emu start 或检查 ADB_SERVER_SOCKET ($ADB_SERVER_SOCKET)" >&2
+    exit 1
+  fi
+}
+
+wait_boot() {
+  local limit="${1:-40}"
+  for _ in $(seq 1 "$limit"); do
+    [ "$("$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ] && return 0
+    sleep 10
+  done
+  return 1
+}
+
+cmd_start() {
+  local mem="${1:-8192}" cores="${2:-6}"
+  if device_online; then
+    echo "模拟器已在运行（$SERIAL）"
+    return 0
+  fi
+  echo "无头启动 $AVD（内存 ${mem}MB / ${cores} 核）..."
+  win_ps "\$cl = '$EMU_DIR_WIN\\emulator.exe -avd $AVD -memory $mem -cores $cores -gpu host -no-window -no-snapshot-load -no-boot-anim'; \$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine=\$cl; CurrentDirectory='$EMU_DIR_WIN'}; 'ReturnValue={0} PID={1}' -f \$r.ReturnValue,\$r.ProcessId"
+  echo "等待系统启动完成..."
+  if wait_boot 40; then
+    echo "✅ 启动完成"
+  else
+    echo "⚠️ 超时未完成启动，请检查: emu status" >&2
+    return 1
+  fi
+}
+
+cmd_stop() {
+  if ! device_online; then
+    echo "模拟器未运行"
+    return 0
+  fi
+  echo "关闭画面窗口..."
+  win_ps 'Get-Process scrcpy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; "ok"'
+  echo "模拟器优雅关机..."
+  "$ADB" -s "$SERIAL" shell reboot -p >/dev/null 2>&1 || true
+  for _ in $(seq 1 12); do
+    device_online || { echo "✅ 已退出"; return 0; }
+    sleep 5
+  done
+  echo "强制结束进程..."
+  win_ps 'Get-Process -Name qemu-system-x86_64,emulator -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; "killed"'
+  echo "✅ 已退出"
+}
+
+cmd_status() {
+  echo "=== adb 设备 ==="
+  "$ADB" devices -l
+  if device_online; then
+    echo "=== 系统 ==="
+    "$ADB" -s "$SERIAL" shell 'getprop ro.build.version.release; getprop sys.boot_completed' 2>/dev/null | tr -d '\r' | paste -sd' ' -
+  fi
+  if [ -n "$WIN_HOST" ]; then
+    echo "=== 远端 Windows 进程 ==="
+    win_ps 'Get-Process -Name emulator,qemu-system-x86_64,scrcpy -ErrorAction SilentlyContinue | Select-Object Name,Id,@{n="MemGB";e={[math]::Round($_.WorkingSet/1GB,2)}},SessionId | Format-Table -AutoSize | Out-String'
+  fi
+}
+
+cmd_see() {
+  win_ps "schtasks /create /tn '$TASK_NAME' /tr '\"$SCRCPY_WIN\" --serial $SERIAL --window-title \"Android Emulator\" --no-audio --max-size 720 --max-fps 30 --video-bit-rate 4M' /sc once /st 23:59 /it /f | Out-Null; schtasks /run /tn '$TASK_NAME' | Out-Null; Start-Sleep -Seconds 4; Get-Process scrcpy -ErrorAction SilentlyContinue | Select-Object Id,SessionId | Format-Table -AutoSize | Out-String"
+}
+
+cmd_hide() {
+  win_ps 'Get-Process scrcpy -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; "closed"'
+}
+
+cmd_shot() {
+  require_device
+  local out="${1:-$HOME/.tmp/emu-shot-$(date +%H%M%S).png}"
+  mkdir -p "$(dirname "$out")"
+  "$ADB" -s "$SERIAL" exec-out screencap -p > "$out"
+  echo "$out"
+}
+
+cmd_install() {
+  require_device
+  local apk="$1"
+  [ -f "$apk" ] || { echo "找不到 APK: $apk" >&2; exit 1; }
+  "$ADB" -s "$SERIAL" install -r -t "$apk" 2>&1 | tr -d '\r' | tail -5
+}
+
+cmd_launch() {
+  require_device
+  local pkg="$1"
+  "$ADB" -s "$SERIAL" shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  echo "已启动 $pkg"
+}
+
+cmd_log() {
+  require_device
+  local pkg="${1:-}" lines="${2:-200}"
+  if [ -n "$pkg" ]; then
+    "$ADB" -s "$SERIAL" logcat -d 2>/dev/null | tr -d '\r' | grep -i "$pkg" | tail -"$lines"
+  else
+    "$ADB" -s "$SERIAL" logcat -d 2>/dev/null | tr -d '\r' | tail -"$lines"
+  fi
+}
+
+cmd_shell() {
+  require_device
+  "$ADB" -s "$SERIAL" shell "$1"
+}
+
+case "${1:-}" in
+  start)   shift; cmd_start "$@" ;;
+  stop)    cmd_stop ;;
+  status)  cmd_status ;;
+  see)     cmd_see ;;
+  hide)    cmd_hide ;;
+  shot)    shift; cmd_shot "$@" ;;
+  install) shift; cmd_install "$@" ;;
+  launch)  shift; cmd_launch "$@" ;;
+  log)     shift; cmd_log "$@" ;;
+  shell)   shift; cmd_shell "$@" ;;
+  *)
+    sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+    exit 1
+    ;;
+esac

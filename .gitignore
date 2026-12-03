@@ -1,0 +1,30 @@
+# Local generated MCP config (contains machine-specific absolute paths)
+.mcp.json
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+coverage/
+*.iml
+
+# quay runtime state
+.worktrees/
+.quay/anchor*
+.quay/live-state.json
+.quay/gate-events.jsonl
+.quay/goal-round.jsonl
+.quay/checker-cost.jsonl
+.quay/fan-in-*
+.quay/promotion-driver*
+.quay/.last-full-suite
+tasks/.quay-parse-cache.json
+
+# OS / Editor
+.DS_Store
+*.swp
+.tmp/
+
+# Python
+__pycache__/
+*.pyc

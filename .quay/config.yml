@@ -1,0 +1,28 @@
+# .quay/config.yml — Android / Flutter quay 工作区配置模板
+# 详细用法参见 docs/quay使用指南.md
+
+providers:
+  native:
+    enabled: true
+    tasks_dir: "./tasks"
+    env:
+      QUAY_NATIVE_TASKS_DIR: "./tasks"
+      QUAY_NATIVE_GOAL_DIR: "./goals"
+      QUAY_NATIVE_ADR_DIR: "./adr"
+      QUAY_NATIVE_META_DIR: "./meta"
+
+gates:
+  fixed:
+    - name: flutter-analyze
+      script: "./scripts/quay_analyze.sh"
+
+loop:
+  repo_root: .
+  test_command: bash scripts/quay_test_suite.sh
+  tmux_session: null
+  worktree_root: ./.worktrees
+  board: native
+  gates: ["acceptance", "flutter-analyze"]
+  # 按项目主开发分支调整（如 develop 或 main）
+  fork_baseline: develop
+  doc_surfaces: ["tasks/", "goals/", ".quay/", "docs/", "AGENTS.md", "README.md"]
